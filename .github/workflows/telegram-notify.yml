@@ -1,0 +1,95 @@
+name: Telegram Notifications
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  PROJECT_PATH: 'src/SimpleApp'
+
+jobs:
+  build:
+    name: Сборка проекта
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Загружаем код
+        uses: actions/checkout@v4
+
+      - name: Устанавливаем .NET
+        uses: actions/setup-dotnet@v3
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Восстанавливаем зависимости
+        run: dotnet restore
+
+      - name: Собираем проект
+        run: dotnet build ${{ env.PROJECT_PATH }} --configuration Release --no-restore
+
+      - name: Уведомляем о начале сборки
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          message: |
+            🚀 *Начинаем сборку!*
+            
+            • *Проект:* ${{ github.repository }}
+            • *Автор:* ${{ github.actor }}
+            • *Ветка:* ${{ github.ref_name }}
+            • *Коммит:* ${GITHUB_SHA:0:7}
+            
+            Ждите результат...
+          parse_mode: markdown
+          disable_web_page_preview: true
+
+  notify:
+    name: Итоговое уведомление
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: Отправляем итоговое уведомление
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          message: |
+            @if (success())
+            {
+            ✅ *СБОРКА УСПЕШНА!*
+            
+            Все этапы пройдены!
+            • Сборка: Успешно
+            
+            }
+            @if (failure())
+            {
+            ❌ *СБОРКА НЕ УДАЛАСЬ!*
+            
+            Что-то пошло не так...
+            • Статус сборки: ${{ needs.build.result }}
+            
+            Проверьте логи!
+            }
+            @if (cancelled())
+            {
+            ⚠️ *СБОРКА ОТМЕНЕНА*
+            
+            Процесс был отменен.
+            }
+            
+            *Детали:*
+            • *Проект:* ${{ github.repository }}
+            • *Ветка:* ${{ github.ref_name }}
+            • *Коммит:* ${GITHUB_SHA:0:7}
+            • *Время:* $(date +"%H:%M:%S")
+            
+            [Открыть в Github](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          parse_mode: markdown
+          disable_web_page_preview: true
